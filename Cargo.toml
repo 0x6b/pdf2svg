@@ -1,0 +1,15 @@
+[package]
+name = "pdf2svg"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# Error management
+anyhow = "1.0.99"
+
+# CLI parsing
+clap = { version = "4.5.46", features = ["derive", "wrap_help"] }
+
+# PDF and SVG
+cairo-rs = { version = "0.21.1", features = ["svg"] }
+poppler-rs = "0.25.0"
