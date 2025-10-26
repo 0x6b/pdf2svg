@@ -1,12 +1,21 @@
 use std::{
+    fs,
     fs::canonicalize,
     path::{Path, PathBuf},
+    sync::{Arc, LazyLock},
 };
 
-use anyhow::{Result, anyhow};
-use cairo::{Context, SvgSurface};
+use anyhow::{Context as AnyhowContext, Result, anyhow};
+use cairo::{Context as CairoContext, SvgSurface};
 use poppler::Document;
 use url::Url;
+use usvg::{Options as UsvgOptions, WriteOptions, fontdb};
+
+static FONT_DB: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
+    let mut db = fontdb::Database::new();
+    db.load_system_fonts();
+    Arc::new(db)
+});
 
 #[derive(Debug, Clone)]
 pub struct OutputPlan {
@@ -17,6 +26,10 @@ pub struct OutputPlan {
 impl OutputPlan {
     pub fn new(directory: PathBuf, basename: impl Into<String>) -> Self {
         Self { directory, basename: basename.into() }
+    }
+
+    pub fn basename(&self) -> &str {
+        &self.basename
     }
 
     fn output_path(&self, total_pages: i32, page_index: i32) -> PathBuf {
@@ -35,7 +48,22 @@ pub struct PageResult {
     pub output_path: PathBuf,
 }
 
-pub fn convert_pdf(input: &Path, plan: &OutputPlan) -> Result<Vec<PageResult>> {
+#[derive(Debug, Clone, Copy)]
+pub struct ConversionOptions {
+    pub optimize: bool,
+}
+
+impl Default for ConversionOptions {
+    fn default() -> Self {
+        Self { optimize: true }
+    }
+}
+
+pub fn convert_pdf(
+    input: &Path,
+    plan: &OutputPlan,
+    options: &ConversionOptions,
+) -> Result<Vec<PageResult>> {
     let canonical_input = canonicalize(input)?;
     let input_uri =
         Url::from_file_path(&canonical_input).map_err(|_| anyhow!("Invalid input path"))?;
@@ -50,12 +78,13 @@ pub fn convert_pdf(input: &Path, plan: &OutputPlan) -> Result<Vec<PageResult>> {
             .ok_or_else(|| anyhow!("Failed to get page {page_index}"))?;
         let (width, height) = page.size();
         let output_path = plan.output_path(page_count, page_index);
-        let output_path_string = output_path.as_os_str().to_string_lossy().into_owned();
+        let mut svg_bytes = render_page(&page, width, height)?;
 
-        let svg_surface = SvgSurface::new(width, height, Some(&output_path_string))?;
-        let context = Context::new(&svg_surface)?;
-        page.render(&context);
-        svg_surface.finish();
+        if options.optimize {
+            svg_bytes = optimize_bytes(&svg_bytes, &output_path)?;
+        }
+        fs::write(&output_path, &svg_bytes)
+            .with_context(|| format!("Failed to write {}", output_path.display()))?;
 
         results.push(PageResult {
             page_number: (page_index + 1) as usize,
@@ -64,4 +93,27 @@ pub fn convert_pdf(input: &Path, plan: &OutputPlan) -> Result<Vec<PageResult>> {
     }
 
     Ok(results)
+}
+
+fn render_page(page: &poppler::Page, width: f64, height: f64) -> Result<Vec<u8>> {
+    let surface = SvgSurface::for_stream(width, height, Vec::<u8>::new())?;
+    let context = CairoContext::new(&surface)?;
+    page.render(&context);
+
+    let stream = surface
+        .finish_output_stream()
+        .map_err(|_| anyhow!("Failed to finalize SVG stream"))?;
+    let buffer = stream
+        .downcast::<Vec<u8>>()
+        .map_err(|_| anyhow!("Failed to recover SVG buffer"))?;
+
+    Ok(*buffer)
+}
+
+fn optimize_bytes(data: &[u8], output_path: &Path) -> Result<Vec<u8>> {
+    let mut opt = UsvgOptions::default();
+    opt.fontdb = FONT_DB.clone();
+    let tree = usvg::Tree::from_data(data, &opt)
+        .with_context(|| format!("Failed to parse generated SVG for {}", output_path.display()))?;
+    Ok(tree.to_string(&WriteOptions::default()).into_bytes())
 }

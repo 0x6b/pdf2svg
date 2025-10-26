@@ -2,4 +2,4 @@ mod cli;
 mod convert;
 
 pub use cli::Cli;
-pub use convert::{OutputPlan, PageResult, convert_pdf};
+pub use convert::{ConversionOptions, OutputPlan, PageResult, convert_pdf};

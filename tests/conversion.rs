@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use pdf2svg::{OutputPlan, convert_pdf};
+use pdf2svg::{ConversionOptions, OutputPlan, convert_pdf};
 use tempfile::tempdir;
 
 #[test]
@@ -13,7 +13,8 @@ fn converts_gjstu_fixture_pdf() {
     let tempdir = tempdir().expect("create temp dir");
     let output_plan = OutputPlan::new(tempdir.path().to_path_buf(), "GJSTU-2.0-ja");
 
-    let results = convert_pdf(&pdf_path, &output_plan).expect("PDF conversion succeeds");
+    let results = convert_pdf(&pdf_path, &output_plan, &ConversionOptions::default())
+        .expect("PDF conversion succeeds");
     assert_eq!(results.len(), 3, "expected three pages in fixture");
 
     for (index, page) in results.iter().enumerate() {
