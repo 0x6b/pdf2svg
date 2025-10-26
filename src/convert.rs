@@ -111,9 +111,8 @@ fn render_page(page: &poppler::Page, width: f64, height: f64) -> Result<Vec<u8>>
 }
 
 fn optimize_bytes(data: &[u8], output_path: &Path) -> Result<Vec<u8>> {
-    let mut opt = UsvgOptions::default();
-    opt.fontdb = FONT_DB.clone();
-    let tree = usvg::Tree::from_data(data, &opt)
+    let opt = Options { fontdb: FONT_DB.clone(), ..Default::default() };
+    let tree = Tree::from_data(data, &opt)
         .with_context(|| format!("Failed to parse generated SVG for {}", output_path.display()))?;
     Ok(tree.to_string(&WriteOptions::default()).into_bytes())
 }
