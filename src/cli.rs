@@ -1,13 +1,9 @@
-use std::{
-    fs::canonicalize,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
-use anyhow::{Result, anyhow};
-use cairo::{Context, SvgSurface};
+use anyhow::Result;
 use clap::Parser;
-use poppler::Document;
-use url::Url;
+
+use crate::{OutputPlan, convert_pdf};
 
 #[derive(Debug)]
 pub struct Cli {
@@ -17,8 +13,7 @@ pub struct Cli {
 #[derive(Debug)]
 struct Config {
     input_path: PathBuf,
-    output_dir: PathBuf,
-    output_basename: String,
+    output_plan: OutputPlan,
 }
 
 #[derive(Debug, Parser)]
@@ -47,48 +42,24 @@ impl Cli {
 
         Ok(Self {
             config: Config {
-                input_path: canonicalize(&input)?,
-                output_dir,
-                output_basename,
+                input_path: input,
+                output_plan: OutputPlan::new(output_dir, output_basename),
             },
         })
     }
 
     pub fn convert(&self) -> Result<()> {
-        let input_uri = Url::from_file_path(&self.config.input_path)
-            .map_err(|_| anyhow!("Invalid input path"))?;
-        let document = Document::from_file(input_uri.as_str(), None)?;
-        let page_count = document.n_pages();
+        let results = convert_pdf(&self.config.input_path, &self.config.output_plan)?;
 
-        for page_num in 0..page_count {
-            let page = document
-                .page(page_num)
-                .ok_or_else(|| anyhow!("Failed to get page {page_num}"))?;
-            let (width, height) = page.size();
-
-            let output_path = if page_count > 1 {
-                self.config
-                    .output_dir
-                    .join(format!("{}_{}.svg", self.config.output_basename, page_num + 1))
-                    .to_string_lossy()
-                    .into_owned()
-            } else {
-                self.config
-                    .output_dir
-                    .join(format!("{}.svg", self.config.output_basename))
-                    .to_string_lossy()
-                    .into_owned()
-            };
-
-            let svg_surface = SvgSurface::new(width, height, Some(&output_path))?;
-            let context = Context::new(&svg_surface)?;
-            page.render(&context);
-            svg_surface.finish();
-
-            println!("PDF page {} converted to SVG: {output_path}", page_num + 1);
+        for page in &results {
+            println!(
+                "PDF page {} converted to SVG: {}",
+                page.page_number,
+                page.output_path.display()
+            );
         }
 
-        println!("Converted {page_count} pages total");
+        println!("Converted {} pages total", results.len());
         Ok(())
     }
 }
