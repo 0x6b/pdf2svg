@@ -25,6 +25,8 @@ Options:
           specified, the SVG file will be saved in
           the same directory as the input with the
           same name and a .svg extension
+      --no-optimize
+          Skip usvg optimization (enabled by default)
   -h, --help
           Print help
 ```
