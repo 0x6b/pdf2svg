@@ -1,18 +1,17 @@
 use std::{
-    fs,
-    fs::canonicalize,
+    fs::{canonicalize, write},
     path::{Path, PathBuf},
     sync::{Arc, LazyLock},
 };
 
 use anyhow::{Context as AnyhowContext, Result, anyhow};
 use cairo::{Context as CairoContext, SvgSurface};
-use poppler::Document;
+use poppler::{Document, Page};
 use url::Url;
-use usvg::{Options as UsvgOptions, WriteOptions, fontdb};
+use usvg::{Options, Tree, WriteOptions, fontdb::Database};
 
-static FONT_DB: LazyLock<Arc<fontdb::Database>> = LazyLock::new(|| {
-    let mut db = fontdb::Database::new();
+static FONT_DB: LazyLock<Arc<Database>> = LazyLock::new(|| {
+    let mut db = Database::new();
     db.load_system_fonts();
     Arc::new(db)
 });
@@ -26,10 +25,6 @@ pub struct OutputPlan {
 impl OutputPlan {
     pub fn new(directory: PathBuf, basename: impl Into<String>) -> Self {
         Self { directory, basename: basename.into() }
-    }
-
-    pub fn basename(&self) -> &str {
-        &self.basename
     }
 
     fn output_path(&self, total_pages: i32, page_index: i32) -> PathBuf {
@@ -83,7 +78,7 @@ pub fn convert_pdf(
         if options.optimize {
             svg_bytes = optimize_bytes(&svg_bytes, &output_path)?;
         }
-        fs::write(&output_path, &svg_bytes)
+        write(&output_path, &svg_bytes)
             .with_context(|| format!("Failed to write {}", output_path.display()))?;
 
         results.push(PageResult {
@@ -95,7 +90,7 @@ pub fn convert_pdf(
     Ok(results)
 }
 
-fn render_page(page: &poppler::Page, width: f64, height: f64) -> Result<Vec<u8>> {
+fn render_page(page: &Page, width: f64, height: f64) -> Result<Vec<u8>> {
     let surface = SvgSurface::for_stream(width, height, Vec::<u8>::new())?;
     let context = CairoContext::new(&surface)?;
     page.render(&context);
