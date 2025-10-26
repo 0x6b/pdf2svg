@@ -1,36 +1,42 @@
-mod state;
-use std::{fs::canonicalize, ops::Deref, path::Path};
+use std::{
+    fs::canonicalize,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Result, anyhow};
 use cairo::{Context, SvgSurface};
 use clap::Parser;
 use poppler::Document;
-use state::{Initialized, State, Uninitialized};
 
 #[derive(Debug)]
-pub struct Cli<S>
-where
-    S: State,
-{
-    state: S,
+pub struct Cli {
+    config: Config,
 }
 
-impl<S> Deref for Cli<S>
-where
-    S: State,
-{
-    type Target = S;
-
-    fn deref(&self) -> &Self::Target {
-        &self.state
-    }
+#[derive(Debug)]
+struct Config {
+    input_uri: String,
+    output_dir: PathBuf,
+    output_basename: String,
 }
 
-impl Cli<Uninitialized> {
-    pub fn try_new() -> Result<Cli<Initialized>> {
-        let Uninitialized { input, output } = Uninitialized::parse();
+#[derive(Debug, Parser)]
+struct Args {
+    /// Path to the input PDF file
+    #[clap(value_name = "INPUT PDF FILE")]
+    input: PathBuf,
 
-        let output_path = output.clone().unwrap_or_else(|| input.with_extension("svg"));
+    /// Path to the output SVG file. If not specified, the SVG file will be saved in the same
+    /// directory as the input with the same name and a .svg extension.
+    #[clap(short, long, value_name = "OUTPUT SVG FILE")]
+    output: Option<PathBuf>,
+}
+
+impl Cli {
+    pub fn try_new() -> Result<Self> {
+        let Args { input, output } = Args::parse();
+
+        let output_path = output.unwrap_or_else(|| input.with_extension("svg"));
         let output_dir = output_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
         let output_basename = output_path
             .file_stem()
@@ -38,9 +44,9 @@ impl Cli<Uninitialized> {
             .to_string_lossy()
             .into_owned();
 
-        Ok(Cli {
-            state: Initialized {
-                input_path: format!(
+        Ok(Self {
+            config: Config {
+                input_uri: format!(
                     "file://{}",
                     canonicalize(&input)?
                         .to_str()
@@ -51,11 +57,9 @@ impl Cli<Uninitialized> {
             },
         })
     }
-}
 
-impl Cli<Initialized> {
     pub fn convert(&self) -> Result<()> {
-        let document = Document::from_file(&self.input_path, None)?;
+        let document = Document::from_file(&self.config.input_uri, None)?;
         let page_count = document.n_pages();
 
         for page_num in 0..page_count {
@@ -65,13 +69,15 @@ impl Cli<Initialized> {
             let (width, height) = page.size();
 
             let output_path = if page_count > 1 {
-                self.output_dir
-                    .join(format!("{}_{}.svg", self.output_basename, page_num + 1))
+                self.config
+                    .output_dir
+                    .join(format!("{}_{}.svg", self.config.output_basename, page_num + 1))
                     .to_string_lossy()
                     .into_owned()
             } else {
-                self.output_dir
-                    .join(format!("{}.svg", self.output_basename))
+                self.config
+                    .output_dir
+                    .join(format!("{}.svg", self.config.output_basename))
                     .to_string_lossy()
                     .into_owned()
             };
