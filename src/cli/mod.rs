@@ -7,6 +7,7 @@ use anyhow::{Result, anyhow};
 use cairo::{Context, SvgSurface};
 use clap::Parser;
 use poppler::Document;
+use url::Url;
 
 #[derive(Debug)]
 pub struct Cli {
@@ -15,7 +16,7 @@ pub struct Cli {
 
 #[derive(Debug)]
 struct Config {
-    input_uri: String,
+    input_path: PathBuf,
     output_dir: PathBuf,
     output_basename: String,
 }
@@ -46,12 +47,7 @@ impl Cli {
 
         Ok(Self {
             config: Config {
-                input_uri: format!(
-                    "file://{}",
-                    canonicalize(&input)?
-                        .to_str()
-                        .ok_or_else(|| anyhow!("Invalid path"))?
-                ),
+                input_path: canonicalize(&input)?,
                 output_dir,
                 output_basename,
             },
@@ -59,7 +55,9 @@ impl Cli {
     }
 
     pub fn convert(&self) -> Result<()> {
-        let document = Document::from_file(&self.config.input_uri, None)?;
+        let input_uri = Url::from_file_path(&self.config.input_path)
+            .map_err(|_| anyhow!("Invalid input path"))?;
+        let document = Document::from_file(input_uri.as_str(), None)?;
         let page_count = document.n_pages();
 
         for page_num in 0..page_count {
