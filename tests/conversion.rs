@@ -1,5 +1,6 @@
 use std::{fs, path::Path};
 
+use fs::read_to_string;
 use pdf2svg::{ConversionOptions, OutputPlan, convert_pdf};
 use tempfile::tempdir;
 
@@ -28,7 +29,7 @@ fn converts_gjstu_fixture_pdf() {
             expected_name
         );
 
-        let contents = fs::read_to_string(&page.output_path).expect("read svg output");
+        let contents = read_to_string(&page.output_path).expect("read svg output");
         assert!(
             contents.contains("<svg"),
             "SVG output for page {} missing <svg tag",
