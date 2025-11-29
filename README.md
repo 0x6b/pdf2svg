@@ -4,10 +4,10 @@ Converts a PDF file to an SVG format.
 
 ## Prerequisites
 
-Might be cross-platform, but I only tested it on macOS. Install poppler on macOS:
+Might be cross-platform, but I only tested it on macOS. Install [pkg-config](https://github.com/pkgconf/pkgconf) and [poppler](https://poppler.freedesktop.org/) on macOS:
 
 ```console
-$ brew install poppler
+$ brew install pkg-config poppler
 ```
 
 ## Usage
