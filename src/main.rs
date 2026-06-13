@@ -1,3 +1,5 @@
-fn main() -> anyhow::Result<()> {
-    pdf2svg::Cli::try_new()?.convert()
+use anyhow::Result;
+use pdf2svg::Cli;
+fn main() -> Result<()> {
+    Cli::try_new()?.convert()
 }

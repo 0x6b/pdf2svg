@@ -5,7 +5,7 @@ use std::{
 };
 
 use anyhow::{Context as AnyhowContext, Result, anyhow};
-use cairo::{Context as CairoContext, SvgSurface};
+use cairo::{Context, SvgSurface};
 use poppler::{Document, Page};
 use url::Url;
 use usvg::{Options, Tree, WriteOptions, fontdb::Database};
@@ -61,7 +61,7 @@ pub fn convert_pdf(
 ) -> Result<Vec<PageResult>> {
     let canonical_input = canonicalize(input)?;
     let input_uri =
-        Url::from_file_path(&canonical_input).map_err(|_| anyhow!("Invalid input path"))?;
+        Url::from_file_path(&canonical_input).map_err(|()| anyhow!("Invalid input path"))?;
     let document = Document::from_file(input_uri.as_str(), None)?;
     let page_count = document.n_pages();
 
@@ -92,7 +92,7 @@ pub fn convert_pdf(
 
 fn render_page(page: &Page, width: f64, height: f64) -> Result<Vec<u8>> {
     let surface = SvgSurface::for_stream(width, height, Vec::<u8>::new())?;
-    let context = CairoContext::new(&surface)?;
+    let context = Context::new(&surface)?;
     page.render(&context);
 
     let stream = surface
